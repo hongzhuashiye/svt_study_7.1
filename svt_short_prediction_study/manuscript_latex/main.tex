@@ -1,0 +1,703 @@
+\documentclass[preprint,12pt]{elsarticle}
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{siunitx}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\journal{Ocean Engineering}
+\graphicspath{{../results/oe_full_20_adaptive/figures/}}
+
+\newcommand{\vect}[1]{\boldsymbol{#1}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\safe}{\mathrm{safe}}
+\newcommand{\nom}{\mathrm{nom}}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Three-Dimensional Moving Target Enclosing for Multi-UUV Systems Using Short-Term Prediction and Dynamic Spherical Virtual Tube Assignment}
+
+\author[inst1]{Author One}
+\author[inst1]{Author Two}
+\address[inst1]{School or laboratory, University, City, Country}
+
+\begin{abstract}
+Three-dimensional enclosing of a moving underwater target is a relevant task
+for cooperative UUV operations, but it remains difficult when target
+observations are delayed, the target maneuvers in depth, and the vehicles must
+respect safety and motion constraints. Existing potential-field and fixed
+virtual-point strategies can generate pursuit behavior, but they tend to
+suffer from enclosing lag, weak three-dimensional coverage or unsafe
+inter-vehicle spacing under stress conditions. This paper proposes a
+short-term prediction and spherical virtual tube (SVT) based enclosing method
+for multi-UUV systems. A sliding-window least-squares predictor estimates a
+short-horizon target center from delayed observations, while a two-layer SVT
+defines the desired three-dimensional enclosing shell. UUVs are dynamically
+assigned to SVT slots through a Hungarian assignment with switching penalty,
+and a lightweight velocity-projection layer enforces inter-UUV safety,
+obstacle clearance and constrained-kinematic feasibility. In a combined stress
+scenario with target maneuvering, spatially varying current, seabed and
+suspended obstacles, observation delay and motion constraints, the proposed
+method achieves a 100\% success rate over 20 random seeds, compared with 70\%
+for SVT without prediction, 40\% for heuristic SVT assignment, 25\% for fixed
+virtual points and 0\% for a delayed potential-field baseline. The proposed
+method also reduces the tail radius error from 5.52 m to 1.84 m relative to
+the no-prediction SVT variant and reduces the mean slot distance from 26.16 m
+to 10.98 m relative to heuristic slot assignment. These results indicate that
+short-term prediction and dynamic SVT slot assignment improve
+three-dimensional enclosing reliability under constrained-kinematic
+ocean-simulation conditions.
+\end{abstract}
+
+\begin{keyword}
+multi-UUV \sep target enclosing \sep spherical virtual tube \sep short-term prediction \sep Hungarian assignment \sep constrained kinematics \sep ocean current
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}
+
+Cooperative UUV systems are increasingly considered for underwater monitoring,
+inspection and defensive surveillance tasks in which a moving object must be
+tracked or contained by multiple autonomous vehicles. Compared with
+surface-level interception, underwater enclosing is more difficult because the
+vehicles move in three dimensions, are affected by ocean current, and must
+maintain safe distances while operating with delayed target information. This
+paper focuses on the constrained-kinematic problem of enclosing a single moving
+underwater target with multiple UUVs in a three-dimensional environment.
+
+Previous studies have investigated multi-AUV or multi-USV pursuit,
+interception and hunting through predictive planning, potential-field control,
+distributed optimization and three-dimensional enclosing strategies
+\citep{meng_harbour_2021,sun_cooperative_2023,zhao_dynamic_2024,zhao_distributed_2024,shi_distributed_2026}.
+These studies show that prediction, collision avoidance and environmental
+robustness are important for marine cooperative pursuit tasks. However, three
+issues remain coupled in the setting considered here. First, delayed target
+observations cause the enclosing center to lag behind a maneuvering target.
+Second, fixed virtual points or planar ring-like structures do not explicitly
+guarantee a clear three-dimensional enclosing geometry. Third, safety
+correction must be included without turning a first paper into a heavy MPC,
+CBF-QP or full 6-DOF hydrodynamic study.
+
+The key idea of this work is to separate the enclosing problem into a
+short-horizon target-center update, a flexible three-dimensional enclosing
+structure and a lightweight feasibility layer. The target center is updated by
+a sliding-window least-squares predictor using the same delayed observations
+available to all compared methods. Around this predicted center, a spherical
+virtual tube defines the desired enclosing shell, and two-layer spherical slots
+guide the UUVs away from planar degeneration. The slot allocation is solved by
+a Hungarian assignment with switching penalty, which allows the UUVs to occupy
+the SVT structure dynamically instead of tracking permanently fixed points.
+
+The method is evaluated in six simulation scenarios, including basic
+enclosing, maneuvering target, spatially/depth-varying current, seabed terrain
+and suspended obstacles, observation delay and a combined stress case. The
+experiments compare the proposed method against delayed potential-field
+control, fixed virtual points, heuristic SVT slot assignment and SVT without
+prediction. Ablation studies further isolate the effects of prediction,
+dynamic slot assignment, adaptive margin and pairwise safety projection. The
+results show that the strongest empirical gains come from short-term
+prediction, Hungarian SVT slot assignment and safety projection. The adaptive
+margin is therefore presented conservatively as an uncertainty-aware tube and
+safety activation mechanism rather than as the main source of performance
+improvement.
+
+The contributions of this paper are threefold. First, a short-term prediction
+based SVT center update is introduced to reduce enclosing lag under delayed
+target observations. Second, a two-layer SVT with Hungarian slot assignment is
+developed to maintain a three-dimensional enclosing structure and reduce
+slot-distance errors. Third, a lightweight safety and physical-feasibility
+layer is integrated with the SVT controller to maintain inter-UUV distance,
+obstacle clearance and constrained-kinematic motion limits in ocean-simulation
+scenarios.
+
+\section{Related work}
+
+Multi-AUV search, tracking and interception have been widely studied because a
+single AUV is limited by energy, sensing range and communication capability.
+\citet{cao_multi-auv_2018} combined Glasius bio-inspired neural-network search
+with bio-inspired cascaded tracking control for multi-AUV target search and
+tracking in unknown underwater environments. \citet{meng_harbour_2021}
+studied harbour protection and proposed a prediction planning interception
+method in which sonar-based target motion is used to predict an intercept point
+before APF path planning is performed. These works support the value of
+prediction and multi-AUV cooperation for underwater target tasks. However, the
+PPI setting is mainly two-dimensional, and three-dimensional intercept-point
+prediction remains a future difficulty. The present work therefore focuses on
+3D enclosing rather than 2D intercept-point planning.
+
+Potential-field and pursuit-evasion methods provide lightweight mechanisms for
+underwater cooperative hunting and obstacle avoidance. \citet{sun_cooperative_2023}
+studied pursuit-evasion with static irregular and dynamic obstacles, combining
+self-organizing encirclement, least-squares target prediction, APF-based
+obstacle avoidance and dynamic-obstacle reasoning. \citet{zhao_dynamic_2024}
+proposed a dynamic velocity potential field method for multi-AUV cooperative
+hunting, introducing velocity information into attractive and repulsive terms
+to reduce unnecessary detours and path oscillation. These methods are
+computationally attractive and relevant as baselines, but they remain more
+reactive than structural: they do not directly define and evaluate a 3D
+enclosing shell with explicit upper and lower spatial coverage. In this paper,
+APF/DVPF-like control is therefore used as a delayed-information baseline
+rather than as the main method.
+
+Short-term prediction and constrained optimization have recently been used to
+improve cooperative hunting under limited information. \citet{zhao_distributed_2024}
+proposed distributed short-term predictive control, where each AUV solves a
+local multi-constraint optimization problem over a prediction horizon using
+target attraction, AUV interaction, collision-avoidance and control-effort
+terms. This line of work shows that short-horizon prediction is more suitable
+than long-term forecasting under limited underwater sensing and communication.
+The present method adopts the same practical insight, but keeps the first-paper
+method lighter: the target center is updated by sliding-window least-squares
+prediction, and safety is enforced by a velocity-projection layer rather than a
+full predictive optimization or MPC formulation.
+
+Three-dimensional target enclosing under ocean currents is the closest line to
+the present paper. \citet{shi_distributed_2026} proposed a distributed
+controller for unicycle-type AUVs to achieve spherical target encirclement in
+3D under ocean-current disturbances, using local relative information and
+auxiliary variables. This work provides strong motivation for spherical
+enclosing rather than planar rings, and it shows that ocean currents must be
+considered in 3D AUV encirclement. The present work addresses part of this gap
+from a simulation-control perspective by combining short-term target
+prediction, a spherical virtual tube with dynamic slot assignment, and explicit
+constrained-kinematic and safety checks.
+
+Overall, existing Ocean Engineering studies support prediction, cooperative
+hunting, obstacle avoidance and spherical encirclement as relevant building
+blocks. The gap addressed here is their combination in a moderate-complexity 3D
+moving-target enclosing controller: delayed target observations are compensated
+by short-term prediction, the enclosing geometry is represented by a two-layer
+SVT rather than fixed planar points, and safety/physical feasibility are
+evaluated under current, obstacles and motion constraints. The method is
+deliberately bounded as a constrained-kinematic simulation study, leaving full
+hydrodynamic modeling, communication dropouts and real-water validation for
+future work.
+
+\section{Problem formulation and method}
+
+\subsection{Notation and constrained-kinematic model}
+
+Consider a group of $n_a$ UUVs enclosing a moving underwater target in a
+Cartesian navigation frame $\{n\}$. The simulation uses $z$ increasing upward;
+therefore underwater positions have negative $z$ values and depth is
+represented by $-z$. The position of the $i$-th UUV is denoted by
+$\vect{p}_i^n=[x_i,y_i,z_i]^\top\in\R^3$, and the target position is denoted
+by $\vect{p}_T^n$. The task is to drive the UUVs to a three-dimensional
+enclosing formation around the moving target while respecting inter-vehicle
+safety, environmental obstacles and basic motion limits.
+
+The vehicle-level model is kept at the position-kinematic level:
+\begin{equation}
+\dot{\vect{p}}_i^n
+= \vect{u}_i^n+\vect{v}_c^n(\vect{p}_i^n,t),
+\quad i=1,\ldots,n_a ,
+\label{eq:kinematics}
+\end{equation}
+where $\vect{u}_i^n$ is the commanded water-relative velocity and
+$\vect{v}_c^n(\vect{p}_i^n,t)$ is the ocean-current velocity in the navigation
+frame. The command is subject to speed, acceleration, yaw-rate,
+turning-radius, pitch-rate, pitch-angle and vertical-speed limits:
+\begin{equation}
+\|\vect{u}_i^n\|\le u_{\max},\quad
+\frac{\|\vect{u}_i^n(t_k)-\vect{u}_i^n(t_{k-1})\|}{\Delta t}
+\le a_{\max},
+\label{eq:speed_accel_limits}
+\end{equation}
+\begin{equation}
+|\dot{\psi}_i|\le \dot{\psi}_{\max},\quad
+R_{\mathrm{turn},i}\ge R_{\mathrm{turn},\min},\quad
+|\theta_i|\le \theta_{\max},\quad
+|\dot{\theta}_i|\le \dot{\theta}_{\max},\quad
+|u_{i,z}^n|\le w_{\max}.
+\label{eq:attitude_like_limits}
+\end{equation}
+These constraints are imposed after the nominal controller and safety
+projection, preventing instantaneous changes that are inconsistent with UUV
+motion. The study therefore evaluates constrained-kinematic feasibility rather
+than full 6-DOF hydrodynamics.
+
+\subsection{Delayed target observation and short-term prediction}
+
+All methods use the same delayed target-information condition. At time $t_k$,
+the controller receives a delayed target observation
+\begin{equation}
+\vect{y}_T(t_k)
+=\vect{p}_T^n(t_k-\tau_k)+\vect{\epsilon}_k ,
+\label{eq:delayed_observation}
+\end{equation}
+where $\tau_k$ is either fixed or bounded time-varying depending on the
+scenario. In the current simulations, the combined-stress and delay scenarios
+use $\tau_k\in[0.6,1.4]$ s around a nominal 1.0 s delay.
+
+The target velocity is estimated from a sliding window of recent observations
+$\{(t_j,\vect{y}_T(t_j))\}_{j=k-L+1}^{k}$. A first-order least-squares fit is
+used independently in the three position coordinates:
+\begin{equation}
+\vect{y}_T(t_j)\approx
+\bar{\vect{p}}_T+
+\hat{\vect{v}}_T(t_j-\bar{t}),
+\quad
+\bar{t}=\frac{1}{L}\sum_j t_j .
+\label{eq:ls_fit}
+\end{equation}
+The estimated velocity $\hat{\vect{v}}_T$ and the latest delayed target
+observation are then used to define the short-term enclosing center:
+\begin{equation}
+\vect{c}(t_k)
+=\vect{y}_T(t_k)+T_p\hat{\vect{v}}_T(t_k),
+\label{eq:predicted_center}
+\end{equation}
+where $T_p$ is the prediction horizon. When prediction is disabled, the center
+is simply the delayed observed target position.
+
+The predictor also computes a scalar uncertainty from the observation delay,
+least-squares residual and local maneuver intensity:
+\begin{equation}
+\epsilon_p(t_k)
+=\mathrm{sat}_{[0,\epsilon_{\max}]}
+\left(
+k_\tau v_T^{\max}\tau_k+k_\rho\rho_k+k_m m_k T_p
+\right),
+\label{eq:prediction_uncertainty}
+\end{equation}
+where $\rho_k$ is the fitting residual and $m_k$ is the variation of recent
+finite-difference velocities. This uncertainty is not used as a probabilistic
+covariance; it is a bounded engineering margin for tube and safety activation.
+
+\subsection{Spherical virtual tube and two-layer slots}
+
+The desired enclosing structure is defined as a spherical virtual tube around
+the predicted center:
+\begin{equation}
+\mathcal{T}(t_k)=
+\left\{
+\vect{p}\in\R^3:
+\left|\|\vect{p}-\vect{c}(t_k)\|-R_d\right|
+\le \delta_R(t_k)
+\right\},
+\label{eq:svt}
+\end{equation}
+where $R_d$ is the desired enclosing radius and $\delta_R(t_k)$ is the
+effective tube half-width. In the proposed method,
+\begin{equation}
+\delta_R(t_k)=\delta_{R,0}+\beta_R\epsilon_p(t_k).
+\label{eq:tube_margin}
+\end{equation}
+
+For six UUVs, the implementation uses a two-layer spherical slot structure
+with three upper-layer and three lower-layer slots. More generally, a unit slot
+direction is written as
+\begin{equation}
+\vect{s}_k=
+\begin{bmatrix}
+\sqrt{1-h^2}\cos\alpha_k\\
+\sqrt{1-h^2}\sin\alpha_k\\
+\sigma_k h
+\end{bmatrix},
+\quad \sigma_k\in\{+1,-1\},
+\label{eq:slot_direction}
+\end{equation}
+where $h$ controls the vertical separation between the two layers. The desired
+slot position is
+\begin{equation}
+\vect{q}_k(t_k)=\vect{c}(t_k)+R_d\vect{s}_k.
+\label{eq:slot_position}
+\end{equation}
+The SVT is therefore not a planar ring. It evaluates both radial enclosure and
+vertical distribution, reducing the tendency of the group to collapse into a
+two-dimensional formation.
+
+\subsection{Dynamic SVT slot assignment}
+
+At each control step, the proposed method assigns UUVs to spherical slots by a
+Hungarian minimum-cost assignment:
+\begin{equation}
+\pi^\star
+=\arg\min_{\pi}
+\sum_{i=1}^{n_a}
+\left(
+\|\vect{p}_i^n-\vect{q}_{\pi(i)}\|^2
++\lambda_{\mathrm{sw}}\mathbf{1}_{\pi(i)\ne\pi_{i,k-1}}
+\right),
+\label{eq:hungarian}
+\end{equation}
+where $\pi(i)$ is the slot assigned to UUV $i$, $\pi_{i,k-1}$ is its previous
+slot, and $\lambda_{\mathrm{sw}}$ penalizes unnecessary slot switching. The
+implementation records assignment cost, switch count, mean slot distance and
+maximum slot distance. The heuristic-SVT baseline replaces this Hungarian
+assignment with azimuth-angle sorting, which makes it a direct ablation of
+dynamic slot allocation.
+
+\subsection{Nominal SVT control and safety projection}
+
+For the assigned slot, define
+\begin{equation}
+\vect{r}_i=\vect{p}_i^n-\vect{c},\quad
+r_i=\|\vect{r}_i\|,\quad
+\vect{e}_{r,i}=\frac{\vect{r}_i}{\|\vect{r}_i\|}.
+\label{eq:radial_definitions}
+\end{equation}
+The nominal command combines center feedforward, radial regulation, angular
+gap balancing, weak slot phase alignment, vertical-layer regulation and ocean
+current compensation:
+\begin{equation}
+\begin{aligned}
+\vect{u}_{i,\nom}^n
+= {}& \hat{\vect{v}}_T
+-k_r(r_i-R_d)\vect{e}_{r,i}
++k_g\frac{\Delta\alpha_i^+-\Delta\alpha_i^-}{2\pi/n_a}\vect{e}_{t,i} \\
+&+k_s\mathrm{wrap}(\alpha_{\pi(i)}-\alpha_i)\vect{e}_{t,i}
+-k_z(z_i^r-z_{\pi(i)}^d)\vect{e}_z
+-\vect{v}_c^n(\vect{p}_i^n,t).
+\end{aligned}
+\label{eq:nominal_control}
+\end{equation}
+Here $\Delta\alpha_i^+$ and $\Delta\alpha_i^-$ are the forward and backward
+angular gaps around the predicted center, $\vect{e}_{t,i}$ is the tangential
+direction in the horizontal plane, and $z_{\pi(i)}^d=R_d s_{\pi(i),z}$. The
+actual implementation additionally smooths the command using the previous
+command before speed clipping.
+
+The pairwise safety distance is enlarged when prediction uncertainty
+increases:
+\begin{equation}
+d_{\safe}(t_k)=d_0+\beta_d\epsilon_p(t_k).
+\label{eq:adaptive_safety}
+\end{equation}
+Given the nominal commands, a lightweight iterative velocity projection is
+applied to reduce closing motion and add separating corrections when the
+one-step predicted pair distance approaches the near-miss region:
+\begin{equation}
+\left\|
+\vect{p}_i^n+\Delta t(\vect{u}_i^n+\vect{v}_{c,i}^n)
+-\vect{p}_j^n-\Delta t(\vect{u}_j^n+\vect{v}_{c,j}^n)
+\right\|
+\ge d_{\safe}(t_k).
+\label{eq:safety_condition}
+\end{equation}
+This projection is intentionally lightweight. It is a minimum-correction
+velocity-projection layer, not CBF-QP or MPC.
+
+Static environmental constraints are represented by seabed terrain obstacles
+and suspended spherical obstacles. The same margin idea is used to activate
+obstacle corrections earlier under larger prediction uncertainty. After
+pairwise and obstacle corrections, the physical-limit layer enforces the UUV
+speed, acceleration, turning, pitch and vertical-speed bounds.
+
+\subsection{Baselines, scenarios and success criterion}
+
+The main comparison methods are APF/DVPF delayed, fixed virtual points,
+heuristic SVT, no-prediction SVT and the proposed method. The ablation set
+removes or replaces short-term prediction, Hungarian slot assignment, adaptive
+margin and pairwise safety projection. All baselines are evaluated with the
+same delayed target observations. No baseline uses the true future target
+position.
+
+The six formal scenarios are basic, maneuver, current, obstacle terrain,
+delay and combined stress. The combined-stress scenario contains target
+maneuvering, spatially/depth-varying ocean current, seabed and suspended
+obstacles, bounded time-varying target-observation delay and the UUV physical
+constraints. An enclosing run is marked successful only if a formation is
+maintained for a continuous 10 s window while satisfying radial error, maximum
+angular gap, vertical distribution, UUV-UUV safety, obstacle clearance and
+physical-constraint requirements.
+
+\section{Simulation experiments}
+
+\subsection{Experimental setup}
+
+The proposed method was evaluated in a constrained three-dimensional multi-UUV
+simulation environment. Six UUVs were required to enclose one moving target
+with a desired SVT radius of 22 m. The target reference speed was 0.75 m/s, and
+the maximum water-relative speed of each UUV was set to 1.125 m/s,
+corresponding to a target:UUV speed ratio of 1:1.5. The UUV commands were
+constrained by maximum speed, acceleration, yaw rate, minimum turning radius,
+pitch rate, pitch angle and vertical speed. The sampling period was 0.2 s and
+each run lasted 120 s. Tables~\ref{tab:simulation_parameters} and
+\ref{tab:scenarios} summarize the default parameters and scenarios.
+
+\input{tables}
+
+\subsection{Representative trajectory and process}
+
+Figure~\ref{fig:framework} summarizes the proposed prediction-driven SVT
+pipeline. Figure~\ref{fig:svt_structure} shows the clean SVT mechanism, and
+Fig.~\ref{fig:trajectory_views} shows a representative combined-stress run.
+The trajectory views use the simplified obstacle rendering for readability;
+the complete environment rendering is retained as supplementary material.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{fig1_algorithm_framework}
+\caption{Algorithm framework. Delayed target observations are processed by a
+sliding-window least-squares predictor to update the short-term enclosing
+center. A spherical virtual tube generates two-layer three-dimensional slots,
+which are assigned to UUVs through Hungarian assignment with a switching
+penalty. The nominal SVT command is corrected by pairwise safety,
+obstacle-avoidance and constrained-kinematic feasibility layers before being
+applied to the UUVs.}
+\label{fig:framework}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{fig2_clean_adaptive_svt_structure}
+\caption{Spherical virtual tube and two-layer slot structure. The SVT is
+defined around the predicted target center with desired radius $R_d$, tube
+range $[R_{\min},R_{\max}]$, upper and lower spherical slots, and an
+uncertainty-dependent effective tube width.}
+\label{fig:svt_structure}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{fig3_combined_trajectory_views}
+\caption{Representative enclosing trajectories in the combined stress
+scenario. The proposed method is shown in 3D, top and side views under target
+maneuvering, spatially/depth-varying current, simplified seabed terrain,
+suspended obstacles, observation delay and UUV motion constraints.}
+\label{fig:trajectory_views}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{fig4_enclosing_process_snapshots}
+\caption{Temporal snapshots of the enclosing process. The target trajectory,
+UUV positions and SVT boundary illustrate how the enclosing shell is gradually
+formed around the moving predicted center.}
+\label{fig:snapshots}
+\end{figure*}
+
+\subsection{Main comparison}
+
+Table~\ref{tab:main_comparison} compares the proposed method with four
+baselines in the combined stress scenario. The APF/DVPF delayed baseline
+failed to form a valid enclosing structure in all 20 seeds, indicating that
+potential-field-style hunting control is not sufficient under delayed
+observations and three-dimensional environmental constraints. Fixed virtual
+points and heuristic SVT improved the enclosing behavior but still produced
+lower success rates and larger structural errors. In contrast, the proposed
+method achieved a 100\% success rate with a formation time of 45.24 s, a tail
+radius error of 1.84 m and a maximum angular gap of 90.17 deg.
+
+The comparison with the no-prediction SVT variant shows the effect of
+short-term prediction. Removing prediction reduced the success rate from 100\%
+to 70\%, increased the formation time from 45.24 s to 62.65 s and increased
+the tail radius error from 1.84 m to 5.52 m. These results indicate that
+updating the SVT center with a short-term prediction reduces the lag caused by
+target maneuvering and delayed observations.
+
+The comparison with heuristic SVT shows the role of dynamic slot assignment.
+Replacing Hungarian assignment with angular sorting increased the radius error
+from 1.84 m to 7.17 m and the mean slot distance from 10.98 m to 26.16 m. The
+proposed assignment strategy also reduced control energy by 9.9\% and total
+path length by 5.7\% relative to the heuristic SVT baseline. This suggests that
+dynamic assignment helps maintain the intended three-dimensional SVT structure
+without excessive path correction.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{fig5_formation_error_curves}
+\caption{Formation-error histories for representative methods. Radius error,
+maximum angular gap, vertical distribution error and tube-violation count are
+compared over time, with the corresponding success thresholds marked as dashed
+reference lines.}
+\label{fig:formation_errors}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{fig9_main_comparison_boxplots}
+\caption{Statistical comparison over 20 seeds. Boxplots summarize the main
+formation, safety and cost metrics for APF/DVPF delayed, fixed virtual points,
+heuristic SVT, no-prediction SVT and the proposed method in the combined
+stress scenario.}
+\label{fig:boxplots}
+\end{figure*}
+
+\subsection{Ablation study and mechanism diagnostics}
+
+Table~\ref{tab:ablation} reports the ablation results in the combined stress
+scenario. Removing the prediction module produced the most direct degradation
+in formation time and radius error, confirming that the short-term prediction
+is necessary when the enclosing center is affected by target maneuvering and
+observation delay. Replacing Hungarian slot allocation with heuristic slot
+sorting reduced the success rate to 40\% and produced the largest mean slot
+distance, which supports the use of a minimum-cost assignment for maintaining
+the SVT slots.
+
+The safety-projection ablation produced a different failure mode. Without the
+pairwise safety projection, the method still achieved competitive
+formation-error values, but the mean minimum inter-UUV distance decreased from
+13.22 m to 10.14 m and nonzero collision steps appeared. This result indicates
+that the safety projection mainly improves process safety rather than the
+final formation geometry.
+
+The adaptive-margin ablation should be interpreted conservatively. The
+fixed-margin variant did not underperform the proposed method in success rate,
+formation time or radius error under the present parameter setting. Therefore,
+the adaptive margin is treated as an uncertainty-aware tube and safety-envelope
+mechanism, rather than as the dominant source of performance improvement. The
+main empirical gains in the current experiments are more directly supported by
+the short-term prediction, Hungarian SVT slot assignment and safety projection.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{fig6_safety_curves}
+\caption{Safety metrics during enclosing. Minimum inter-UUV distance is
+plotted together with the effective safety distance, and obstacle clearance is
+shown together with its threshold.}
+\label{fig:safety_curves}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{fig7_mechanism_curves}
+\caption{Mechanism diagnostics of prediction uncertainty and SVT assignment.
+The first two panels compare the proposed Hungarian SVT slot allocation with
+the heuristic azimuth-sorting assignment in terms of mean slot distance and
+slot cost. The third panel reports prediction uncertainty together with the
+uncertainty-dependent tube-width and safety-distance increments.}
+\label{fig:mechanism_curves}
+\end{figure*}
+
+\subsection{Sensitivity, robustness and physical feasibility}
+
+The prediction-horizon sensitivity experiment showed that moderate prediction
+horizons preserve high success rates, while overly long horizons increase
+prediction error and formation time. This is consistent with the design goal
+of short-term prediction: the predictor should compensate for delay and
+short-horizon maneuvering, but it should not be treated as a long-term
+trajectory forecast. Delay, speed-ratio, current-strength and
+measurement-noise sweeps were also generated to support the robustness
+discussion and supplementary analysis.
+
+The speed-current heatmap provides an additional boundary check. It shows that
+the enclosing performance depends on the relative speed margin and current
+intensity. The nominal configuration used in the main experiments,
+target:UUV = 1:1.5, lies in a feasible operating range for the proposed
+constrained-kinematic controller. This analysis should be used to frame the
+method as a practical simulation-level controller rather than an unlimited
+pursuit strategy.
+
+The proposed method was evaluated with explicit motion constraints. Across the
+formal experiments, the reported speed-violation counts were zero, and the
+maximum acceleration, yaw rate, pitch rate and vertical speed remained bounded
+by the configured limits. This supports the use of the simulation as a
+constrained-kinematic study. However, the model does not include full 6-DOF
+hydrodynamics, actuator dynamics, acoustic communication losses or real-water
+validation.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{fig8_physical_constraint_curves}
+\caption{Constrained-kinematic feasibility. Command speed, acceleration, yaw
+rate and vertical speed remain bounded by the configured UUV limits in the
+representative combined stress run.}
+\label{fig:physical_constraints}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{fig10_ablation_robustness}
+\caption{Ablation and robustness analysis. Ablation results isolate the effects
+of short-term prediction, dynamic SVT assignment, fixed margin and safety
+projection. Sensitivity plots summarize the effect of observation delay,
+current intensity and relative speed margin on enclosing performance.}
+\label{fig:robustness}
+\end{figure*}
+
+\section{Discussion}
+
+The simulation results support three main findings. First, short-term
+prediction is useful when the target observation is delayed and the target
+maneuvers in three dimensions. In the combined stress scenario, disabling
+prediction lowers the success rate from 100\% to 70\%, increases the formation
+time from 45.24 s to 62.65 s and increases the radius error from 1.84 m to
+5.52 m. This indicates that the prediction module mainly reduces enclosing lag
+rather than acting as a long-term target-trajectory forecaster.
+
+Second, dynamic SVT slot assignment improves the three-dimensional enclosing
+structure. The heuristic SVT variant retains prediction and the same SVT
+geometry but assigns slots by azimuth sorting. Its success rate drops to 40\%,
+and its mean slot distance increases to 26.16 m compared with 10.98 m for the
+proposed Hungarian assignment. This suggests that the assignment mechanism is
+not only a bookkeeping detail; it affects whether the UUVs occupy the intended
+upper and lower SVT layers in a balanced way.
+
+Third, the safety projection mainly contributes to process safety rather than
+final formation accuracy. Removing the pairwise safety layer still leaves some
+formation-error metrics competitive, but it reduces the minimum inter-UUV
+distance from 13.22 m to 10.14 m and produces nonzero collision steps. This
+distinction is important for writing the paper: the safety layer should be
+evaluated with safety metrics, not only with radius error or maximum angular
+gap.
+
+The adaptive margin mechanism requires cautious interpretation. The full
+method links prediction uncertainty to the effective tube width and safety
+distance, and the mechanism curves can be used to show this response. However,
+the fixed-margin ablation reaches the same success rate and comparable
+formation performance in the present combined stress scenario. Therefore, the
+paper should not claim that adaptive margin is the dominant source of the
+performance gain. A more defensible statement is that the adaptive margin
+provides an uncertainty-aware safety and evaluation margin, while the main
+empirical improvements are supported by prediction, dynamic SVT assignment and
+safety projection.
+
+The current study also has clear boundaries. The model is constrained
+kinematic and does not include full 6-DOF hydrodynamics, actuator dynamics,
+acoustic communication loss, perception uncertainty beyond the tested
+measurement noise levels, or real-water validation. The target strategy is a
+bounded maneuver model rather than an intelligent adversarial evader. These
+boundaries are appropriate for a first Ocean Engineering oriented simulation
+paper, but they should be stated explicitly to avoid overclaiming. Future work
+can extend the method toward higher-fidelity UUV dynamics,
+communication-constrained coordination, stronger target maneuvers and
+hardware-in-the-loop or field validation.
+
+\section{Conclusion}
+
+This paper presents a constrained-kinematic multi-UUV enclosing method that
+combines short-term target prediction, spherical virtual tube formation and
+lightweight safety projection. The proposed method uses delayed target
+observations to update a short-horizon enclosing center, assigns UUVs to
+two-layer SVT slots through a Hungarian assignment, and enforces inter-UUV and
+obstacle safety together with speed, acceleration, yaw, turning, pitch and
+vertical-speed limits.
+
+Across the formal 20-seed combined stress experiments, the proposed method
+achieves the highest success rate and the lowest radius error among the tested
+methods. The ablation results show that prediction reduces enclosing lag,
+Hungarian slot assignment improves the three-dimensional SVT structure, and
+safety projection reduces close-distance risk. These results support the use
+of prediction-driven SVT assignment as a moderate-complexity approach for
+three-dimensional multi-UUV enclosing under constrained ocean-simulation
+conditions.
+
+The present work remains a simulation-level study. It does not claim full
+6-DOF hydrodynamic validation or real-water deployment. Extending the method
+to vehicle-specific dynamics, acoustic communication constraints and
+experimental validation is an important next step.
+
+\section*{Declaration of competing interest}
+The authors declare that they have no known competing financial interests or
+personal relationships that could have appeared to influence the work reported
+in this paper.
+
+\section*{Data availability}
+Simulation summaries, plotting scripts and figure-generation code are available
+in the project repository used for this study. Raw time-series data can be
+exported from the same simulation runner when required for archival release.
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}

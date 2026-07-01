@@ -1,0 +1,92 @@
+% Requires: \usepackage{booktabs}
+% Optional: \usepackage{array}
+
+\begin{table}[t]
+\centering
+\caption{Default simulation parameters.}
+\label{tab:simulation_parameters}
+\begin{tabular}{lll}
+\toprule
+Category & Parameter & Value \\
+\midrule
+Fleet & Number of UUVs & 6 \\
+Simulation & Sampling period & 0.2 s \\
+Simulation & Duration & 120 s \\
+Target & Reference target speed & 0.75 m/s \\
+UUV & Maximum water-relative speed & 1.125 m/s \\
+UUV & Target:UUV speed ratio & 1:1.5 \\
+UUV & Maximum acceleration & 0.36 m/s$^2$ \\
+UUV & Maximum yaw rate & 0.18 rad/s \\
+UUV & Minimum turning radius & 7.5 m \\
+UUV & Maximum pitch rate & 0.13 rad/s \\
+UUV & Maximum pitch angle & 20 deg \\
+UUV & Maximum vertical speed & 0.30 m/s \\
+SVT & Desired enclosing radius & 22 m \\
+SVT & Base tube width & 5 m \\
+SVT & Vertical layer fraction & 0.35 \\
+Prediction & Prediction horizon & 1.0 s \\
+Prediction & Sliding-window length & 8 samples \\
+Prediction & Observation delay & 1.0 s \\
+Prediction & Delay range & 0.6--1.4 s \\
+Prediction & Maximum uncertainty radius & 3 m \\
+Safety & UUV--UUV safety distance & 6 m \\
+Safety & Near-miss activation distance & 16 m \\
+Safety & Obstacle safety distance & 2 m \\
+Environment & Current scale & 1.0 \\
+Slot assignment & Slot switching cost & 5 m \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Simulation scenarios used for validation.}
+\label{tab:scenarios}
+\begin{tabular}{p{0.23\linewidth}p{0.35\linewidth}p{0.34\linewidth}}
+\toprule
+Scenario & Setting & Purpose \\
+\midrule
+\texttt{basic} & Constant target motion, no current or obstacles & Verify basic 3-D enclosing formation. \\
+\texttt{maneuver} & Bounded target velocity and depth changes & Test short-term prediction under target maneuvering. \\
+\texttt{current} & Spatially and depth-varying current & Test robustness under marine environmental disturbance. \\
+\texttt{obstacle\_terrain} & Seabed terrain and suspended spherical obstacles & Test static obstacle clearance while forming the SVT. \\
+\texttt{delay} & Fixed and bounded time-varying observation delay & Test delayed target information. \\
+\texttt{combined\_stress} & Maneuvering target, current, obstacles, delay and physical constraints & Main stress test for the proposed method and baselines. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\caption{Main comparison under the \texttt{combined\_stress} scenario. Values are mean $\pm$ std over 20 seeds.}
+\label{tab:main_comparison}
+\begin{tabular}{lcccccccc}
+\toprule
+Method & Success & Formation time (s) & Radius error (m) & Max gap (deg) & Vertical error (m) & Min UUV dist. (m) & Min obstacle clearance (m) & Energy \\
+\midrule
+APF/DVPF delayed & 0\% & N/A & $21.16 \pm 2.57$ & $305.50 \pm 12.65$ & $3.31 \pm 0.89$ & $8.28 \pm 3.24$ & $9.81 \pm 1.16$ & $257.84 \pm 37.71$ \\
+Fixed virtual points & 25\% & $71.31 \pm 18.46$ & $8.56 \pm 2.48$ & $132.51 \pm 40.10$ & $0.60 \pm 0.52$ & $10.64 \pm 2.15$ & $6.55 \pm 1.74$ & $809.47 \pm 28.26$ \\
+Heuristic SVT & 40\% & $48.95 \pm 17.69$ & $7.17 \pm 1.34$ & $110.41 \pm 16.28$ & $1.02 \pm 0.50$ & $11.24 \pm 2.28$ & $6.22 \pm 1.40$ & $792.07 \pm 23.26$ \\
+No prediction SVT & 70\% & $62.65 \pm 25.63$ & $5.52 \pm 2.10$ & $110.74 \pm 17.85$ & $1.10 \pm 0.87$ & $13.05 \pm 1.65$ & $7.10 \pm 1.42$ & $710.05 \pm 69.16$ \\
+Proposed & \textbf{100\%} & $45.24 \pm 11.59$ & $\mathbf{1.84 \pm 1.50}$ & $\mathbf{90.17 \pm 12.87}$ & $0.61 \pm 0.24$ & $13.22 \pm 2.31$ & $6.56 \pm 1.06$ & $713.96 \pm 33.05$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Ablation study under the \texttt{combined\_stress} scenario. Values are mean $\pm$ std over 20 seeds.}
+\label{tab:ablation}
+\begin{tabular}{llcccccc}
+\toprule
+Variant & Change & Success & Formation time (s) & Radius error (m) & Max gap (deg) & Min UUV dist. (m) & Collision steps \\
+\midrule
+Proposed & Full method & \textbf{100\%} & $45.24 \pm 11.59$ & $1.84 \pm 1.50$ & $90.17 \pm 12.87$ & $13.22 \pm 2.31$ & $0.00 \pm 0.00$ \\
+No prediction SVT & Remove short-term prediction & 70\% & $62.65 \pm 25.63$ & $5.52 \pm 2.10$ & $110.74 \pm 17.85$ & $13.05 \pm 1.65$ & $0.00 \pm 0.00$ \\
+Heuristic SVT & Replace Hungarian slots with angle sorting & 40\% & $48.95 \pm 17.69$ & $7.17 \pm 1.34$ & $110.41 \pm 16.28$ & $11.24 \pm 2.28$ & $0.00 \pm 0.00$ \\
+Proposed fixed margin & Fix tube/safety margins & \textbf{100\%} & $44.43 \pm 11.58$ & $1.55 \pm 0.91$ & $89.23 \pm 10.17$ & $13.74 \pm 1.80$ & $0.00 \pm 0.00$ \\
+Proposed no safety & Remove pairwise safety projection & 85\% & $45.68 \pm 15.76$ & $1.40 \pm 0.97$ & $95.47 \pm 11.60$ & $10.14 \pm 4.56$ & $5.55 \pm 13.23$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+

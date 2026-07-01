@@ -1,0 +1,126 @@
+% Method formulas for the SVT short-prediction multi-UUV enclosing manuscript.
+% These formulas match the constrained-kinematic implementation in
+% src/svt_study/simulation.py.
+
+\paragraph{Constrained kinematics.}
+\begin{equation}
+\dot{\boldsymbol{p}}_i^n
+= \boldsymbol{u}_i^n+\boldsymbol{v}_c^n(\boldsymbol{p}_i^n,t),
+\quad i=1,\ldots,n_a .
+\end{equation}
+
+\begin{equation}
+\|\boldsymbol{u}_i^n\|\le u_{\max},\quad
+\frac{\|\boldsymbol{u}_i^n(t_k)-\boldsymbol{u}_i^n(t_{k-1})\|}{\Delta t}
+\le a_{\max}.
+\end{equation}
+
+\begin{equation}
+|\dot{\psi}_i|\le \dot{\psi}_{\max},\quad
+R_{\mathrm{turn},i}\ge R_{\min},\quad
+|\theta_i|\le \theta_{\max},\quad
+|\dot{\theta}_i|\le \dot{\theta}_{\max},\quad
+|u_{i,z}^n|\le w_{\max}.
+\end{equation}
+
+\paragraph{Delayed target observation.}
+\begin{equation}
+\boldsymbol{y}_T(t_k)
+=\boldsymbol{p}_T^n(t_k-\tau_k)+\boldsymbol{\epsilon}_k .
+\end{equation}
+
+\paragraph{Sliding-window prediction.}
+\begin{equation}
+\boldsymbol{y}_T(t_j)\approx
+\bar{\boldsymbol{p}}_T+
+\hat{\boldsymbol{v}}_T(t_j-\bar{t}),
+\quad
+\bar{t}=\frac{1}{L}\sum_j t_j .
+\end{equation}
+
+\begin{equation}
+\boldsymbol{c}(t_k)
+=\boldsymbol{y}_T(t_k)+T_p\hat{\boldsymbol{v}}_T(t_k).
+\end{equation}
+
+\begin{equation}
+\epsilon_p(t_k)
+=\mathrm{sat}_{[0,\epsilon_{\max}]}
+\left(
+k_\tau v_T^{\max}\tau_k+k_\rho\rho_k+k_m m_kT_p
+\right).
+\end{equation}
+
+\paragraph{Spherical virtual tube.}
+\begin{equation}
+\mathcal{T}(t_k)=
+\left\{
+\boldsymbol{p}\in\mathbb{R}^3:
+\left|\|\boldsymbol{p}-\boldsymbol{c}(t_k)\|-R_d\right|
+\le \delta_R(t_k)
+\right\}.
+\end{equation}
+
+\begin{equation}
+\delta_R(t_k)=\delta_{R,0}+\beta_R\epsilon_p(t_k).
+\end{equation}
+
+\paragraph{Two-layer slot directions.}
+\begin{equation}
+\boldsymbol{s}_k=
+\begin{bmatrix}
+\sqrt{1-h^2}\cos\alpha_k\\
+\sqrt{1-h^2}\sin\alpha_k\\
+\sigma_k h
+\end{bmatrix},
+\quad \sigma_k\in\{+1,-1\}.
+\end{equation}
+
+\begin{equation}
+\boldsymbol{q}_k(t_k)=\boldsymbol{c}(t_k)+R_d\boldsymbol{s}_k .
+\end{equation}
+
+\paragraph{Hungarian SVT slot assignment.}
+\begin{equation}
+\pi^\star
+=\arg\min_{\pi}
+\sum_{i=1}^{n_a}
+\left(
+\|\boldsymbol{p}_i^n-\boldsymbol{q}_{\pi(i)}\|^2
++\lambda_{\mathrm{sw}}\mathbf{1}_{\pi(i)\ne\pi_{i,k-1}}
+\right).
+\end{equation}
+
+\paragraph{Nominal SVT command.}
+\begin{equation}
+\boldsymbol{r}_i=\boldsymbol{p}_i^n-\boldsymbol{c},\quad
+r_i=\|\boldsymbol{r}_i\|,\quad
+\boldsymbol{e}_{r,i}=\frac{\boldsymbol{r}_i}{\|\boldsymbol{r}_i\|}.
+\end{equation}
+
+\begin{equation}
+\begin{aligned}
+\boldsymbol{u}_{i,\mathrm{nom}}^n
+= {}& \hat{\boldsymbol{v}}_T
+-k_r(r_i-R_d)\boldsymbol{e}_{r,i}
++k_g\frac{\Delta\alpha_i^+-\Delta\alpha_i^-}{2\pi/n_a}\boldsymbol{e}_{t,i} \\
+&+k_s\mathrm{wrap}(\alpha_{\pi(i)}-\alpha_i)\boldsymbol{e}_{t,i}
+-k_z(z_i^r-z_{\pi(i)}^d)\boldsymbol{e}_z
+-\boldsymbol{v}_c^n(\boldsymbol{p}_i^n,t).
+\end{aligned}
+\end{equation}
+
+\paragraph{Uncertainty-aware safety distance.}
+\begin{equation}
+d_{\mathrm{safe}}(t_k)=d_0+\beta_d\epsilon_p(t_k).
+\end{equation}
+
+\paragraph{One-step pairwise safety condition.}
+\begin{equation}
+\left\|
+\boldsymbol{p}_i^n+\Delta t(\boldsymbol{u}_i^n+\boldsymbol{v}_{c,i}^n)
+-\boldsymbol{p}_j^n-\Delta t(\boldsymbol{u}_j^n+\boldsymbol{v}_{c,j}^n)
+\right\|
+\ge d_{\mathrm{safe}}(t_k).
+\end{equation}
+
